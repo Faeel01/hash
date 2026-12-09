@@ -1,0 +1,387 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TAM 10
+#define MAX_NOME 50
+
+typedef struct {
+    int id;
+    char nome[MAX_NOME];
+} Registro;
+
+typedef struct no {
+    Registro dado;
+    struct no *proximo;
+} No;
+
+int hash(char nome[]) {
+    unsigned int valor = 0;
+
+    for (int i = 0; nome[i] != '\0'; i++) {
+        valor = valor * 31 + (unsigned char)nome[i];
+    }
+
+    return valor % TAM;
+}
+
+void inicializar(No *tabela[]) {
+    for (int i = 0; i < TAM; i++) {
+        tabela[i] = NULL;
+    }
+}
+
+No *buscar(No *tabela[], char nome[]) {
+    int indice = hash(nome);
+    No *atual = tabela[indice];
+
+    while (atual != NULL) {
+        if (strcmp(atual->dado.nome, nome) == 0) {
+            return atual;
+        }
+
+        atual = atual->proximo;
+    }
+
+    return NULL;
+}
+
+No *buscarID(No *tabela[], int id) {
+    for (int i = 0; i < TAM; i++) {
+        No *atual = tabela[i];
+
+        while (atual != NULL) {
+            if (atual->dado.id == id) {
+                return atual;
+            }
+
+            atual = atual->proximo;
+        }
+    }
+
+    return NULL;
+}
+
+void inserir(No *tabela[], Registro *dado) {
+    if (buscar(tabela, dado->nome) != NULL) {
+        printf("\nEsse nome ja esta cadastrado!\n");
+        return;
+    }
+
+    if (buscarID(tabela, dado->id) != NULL) {
+        printf("\nEsse ID ja esta cadastrado!\n");
+        return;
+    }
+
+    int indice = hash(dado->nome);
+
+    No *novo = malloc(sizeof(No));
+
+    if (novo == NULL) {
+        printf("\nErro ao alocar memoria!\n");
+        return;
+    }
+
+    novo->dado = *dado;
+    novo->proximo = tabela[indice];
+
+    tabela[indice] = novo;
+
+    printf("\nRegistro inserido com sucesso!\n");
+    printf("Indice calculado: %d\n", indice);
+}
+
+void excluir(No *tabela[], char nome[]) {
+    int indice = hash(nome);
+
+    No *atual = tabela[indice];
+    No *anterior = NULL;
+
+    while (atual != NULL) {
+        if (strcmp(atual->dado.nome, nome) == 0) {
+
+            if (anterior == NULL) {
+                tabela[indice] = atual->proximo;
+            } else {
+                anterior->proximo = atual->proximo;
+            }
+
+            free(atual);
+
+            printf("\nRegistro excluido com sucesso!\n");
+            return;
+        }
+
+        anterior = atual;
+        atual = atual->proximo;
+    }
+
+    printf("\nRegistro nao encontrado!\n");
+}
+
+void alterar(No *tabela[], int id) {
+    No *registro = buscarID(tabela, id);
+
+    if (registro == NULL) {
+        printf("\nID nao encontrado!\n");
+        return;
+    }
+
+    char novoNome[MAX_NOME];
+
+    printf("Digite o novo nome: ");
+    fgets(novoNome, MAX_NOME, stdin);
+    novoNome[strcspn(novoNome, "\n")] = '\0';
+
+    if (strlen(novoNome) == 0) {
+        printf("\nNome invalido!\n");
+        return;
+    }
+
+    No *existente = buscar(tabela, novoNome);
+
+    if (existente != NULL && existente != registro) {
+        printf("\nEsse nome ja esta cadastrado!\n");
+        return;
+    }
+
+    Registro copia = registro->dado;
+
+    excluir(tabela, copia.nome);
+
+    strcpy(copia.nome, novoNome);
+
+    inserir(tabela, &copia);
+
+    printf("Cadastro atualizado!\n");
+}
+
+void imprimir(No *tabela[]) {
+    printf("\nTABELA HASH\n");
+
+    for (int i = 0; i < TAM; i++) {
+        printf("[%d] -> ", i);
+
+        No *atual = tabela[i];
+
+        if (atual == NULL) {
+            printf("NULL");
+        }
+
+        while (atual != NULL) {
+            printf("ID: %d | Nome: %s -> ",
+                   atual->dado.id,
+                   atual->dado.nome);
+
+            atual = atual->proximo;
+        }
+
+        printf("NULL\n");
+    }
+}
+
+void estatisticas(No *tabela[]) {
+    int total = 0;
+    int ocupadas = 0;
+    int colisoes = 0;
+
+    printf("\nESTATISTICAS\n");
+
+    for (int i = 0; i < TAM; i++) {
+        int quantidade = 0;
+        No *atual = tabela[i];
+
+        while (atual != NULL) {
+            quantidade++;
+            total++;
+            atual = atual->proximo;
+        }
+
+        if (quantidade > 0) {
+            ocupadas++;
+        }
+
+        if (quantidade > 1) {
+            colisoes += quantidade - 1;
+        }
+
+        printf("Indice %d: %d registro(s)\n", i, quantidade);
+    }
+
+    float fatorCarga = (float)total / TAM;
+
+    printf("\nTotal de registros: %d\n", total);
+    printf("Posicoes ocupadas: %d de %d\n", ocupadas, TAM);
+    printf("Colisoes: %d\n", colisoes);
+    printf("Fator de carga: %.2f\n", fatorCarga);
+}
+
+// Libera toda a memoria
+void liberar(No *tabela[]) {
+    for (int i = 0; i < TAM; i++) {
+        No *atual = tabela[i];
+
+        while (atual != NULL) {
+            No *temporario = atual;
+            atual = atual->proximo;
+            free(temporario);
+        }
+
+        tabela[i] = NULL;
+    }
+}
+
+int main() {
+    No *tabela[TAM];
+
+    inicializar(tabela);
+
+    int opcao;
+    int id;
+    char nome[MAX_NOME];
+
+    do {
+        printf("\nMENU\n");
+        printf("1 - Inserir registro\n");
+        printf("2 - Buscar pelo nome\n");
+        printf("3 - Buscar pelo ID\n");
+        printf("4 - Excluir registro\n");
+        printf("5 - Imprimir tabela\n");
+        printf("6 - Calcular indice de um nome\n");
+        printf("7 - Alterar cadastro\n");
+        printf("8 - Ver estatisticas\n");
+        printf("0 - Sair\n");
+        printf("Escolha: ");
+
+        if (scanf("%d", &opcao) != 1) {
+            printf("\nEntrada invalida!\n");
+            int c;
+            while ((c = getchar()) != '\n' && c != EOF);
+            continue;
+        }
+
+        getchar();
+
+        switch (opcao) {
+
+            case 1: {
+                Registro dado;
+
+                printf("Digite o ID: ");
+                if (scanf("%d", &dado.id) != 1) {
+                    printf("ID invalido!\n");
+                    int c;
+                    while ((c = getchar()) != '\n' && c != EOF);
+                    break;
+                }
+
+                getchar();
+
+                printf("Digite o nome: ");
+                fgets(dado.nome, MAX_NOME, stdin);
+                dado.nome[strcspn(dado.nome, "\n")] = '\0';
+
+                if (strlen(dado.nome) == 0) {
+                    printf("Nome invalido!\n");
+                    break;
+                }
+
+                inserir(tabela, &dado);
+                break;
+            }
+
+            case 2: {
+                printf("Digite o nome: ");
+                fgets(nome, MAX_NOME, stdin);
+                nome[strcspn(nome, "\n")] = '\0';
+
+                No *resultado = buscar(tabela, nome);
+
+                if (resultado != NULL) {
+                    printf("\nRegistro encontrado!\n");
+                    printf("ID: %d\n", resultado->dado.id);
+                    printf("Nome: %s\n", resultado->dado.nome);
+                } else {
+                    printf("\nRegistro nao encontrado!\n");
+                }
+
+                break;
+            }
+
+            case 3: {
+                printf("Digite o ID: ");
+
+                if (scanf("%d", &id) != 1) {
+                    printf("ID invalido!\n");
+                    int c;
+                    while ((c = getchar()) != '\n' && c != EOF);
+                    break;
+                }
+
+                getchar();
+
+                No *resultado = buscarID(tabela, id);
+
+                if (resultado != NULL) {
+                    printf("\nRegistro encontrado!\n");
+                    printf("ID: %d\n", resultado->dado.id);
+                    printf("Nome: %s\n", resultado->dado.nome);
+                } else {
+                    printf("\nRegistro nao encontrado!\n");
+                }
+
+                break;
+            }
+
+            case 4:
+                printf("Digite o nome que deseja excluir: ");
+                fgets(nome, MAX_NOME, stdin);
+                nome[strcspn(nome, "\n")] = '\0';
+
+                excluir(tabela, nome);
+                break;
+
+            case 5:
+                imprimir(tabela);
+                break;
+
+            case 6:
+                printf("Digite o nome: ");
+                fgets(nome, MAX_NOME, stdin);
+                nome[strcspn(nome, "\n")] = '\0';
+
+                printf("Indice calculado: %d\n", hash(nome));
+                break;
+
+            case 7:
+                printf("Digite o ID do cadastro: ");
+
+                if (scanf("%d", &id) != 1) {
+                    printf("ID invalido!\n");
+                    int c;
+                    while ((c = getchar()) != '\n' && c != EOF);
+                    break;
+                }
+
+                getchar();
+
+                alterar(tabela, id);
+                break;
+
+            case 8:
+                estatisticas(tabela);
+                break;
+
+            case 0:
+                liberar(tabela);
+                break;
+
+            default:
+                printf("\nOpcao invalida!\n");
+        }
+
+    } while (opcao != 0);
+
+    return 0;
+}
